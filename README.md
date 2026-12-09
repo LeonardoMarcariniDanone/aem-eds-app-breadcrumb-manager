@@ -5,6 +5,7 @@ This repository contains a standalone DA sidebar app for generating breadcrumb b
 ## Files and registration
 
 - `.da/tools.json` registers the app with DA.
+- `index.html` is the GitHub Pages entry point.
 - `tools/breadcrumb-manager/` contains the browser app.
 - `src/` contains API and breadcrumb logic.
 - `.da/tools/breadcrumb-config.json` is optional and may declare explicit locale prefixes and home labels:
@@ -38,6 +39,6 @@ Run the logic tests with `npm test`. For local UI work, serve the repository roo
 
 ## Deployment
 
-The source code is maintained in the GitHub repository `LeonardoMarcariniDanone/aem-eds-app-breadcrumb-manager`. The DA workspace supplied for this setup is `leonardomarcarinidanone/aem-eds-test`. Pushing the source to GitHub does not by itself publish the files into that DA workspace.
+The source is maintained in `LeonardoMarcariniDanone/aem-eds-app-breadcrumb-manager` and can be hosted on GitHub Pages at `https://leonardomarcarinidanone.github.io/aem-eds-app-breadcrumb-manager/`. The root `index.html` loads the app, `.nojekyll` keeps repository files such as `.da/tools.json` and optional locale config available, and GitHub Pages does not add restrictive `X-Frame-Options` or `Content-Security-Policy` headers by default.
 
-To host the app in the DA workspace, publish `.da/tools.json` and `tools/breadcrumb-manager/` there so the registered relative URL `/tools/breadcrumb-manager/index.html` resolves. Confirm the tool URL is publicly accessible and enable/register the tool in the target DA environment if required. Validate the iframe authentication message shape and context parameters there before authorizing page updates. Publishing to DA requires an authenticated DA session; the browser used during setup redirected to Adobe sign-in, so the DA-hosting step remains outstanding.
+The `.da/tools.json` registration uses the absolute GitHub Pages URL so DA projects can register this reusable hosted app without copying the app source into each project. A DA workspace still needs its own registration/configuration to make the app visible in that workspace.

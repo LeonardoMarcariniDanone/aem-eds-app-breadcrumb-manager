@@ -174,7 +174,8 @@ function serializePage(page) {
 
 async function loadLocales() {
   try {
-    const response = await fetch('/.da/tools/breadcrumb-config.json');
+    const configUrl = new URL('../../.da/tools/breadcrumb-config.json', import.meta.url);
+    const response = await fetch(configUrl);
     if (response.status === 404) return [];
     if (!response.ok) throw new Error(`Locale config request failed (${response.status})`);
     const config = await response.json();
