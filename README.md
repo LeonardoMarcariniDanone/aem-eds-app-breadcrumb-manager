@@ -38,4 +38,6 @@ Run the logic tests with `npm test`. For local UI work, serve the repository roo
 
 ## Deployment
 
-Publish the repository (including `.da/tools.json`) to the DA organization/repository that will host the tool. Confirm that the tool URL is publicly accessible at `/tools/breadcrumb-manager/index.html`, then enable/register the tool in the target DA environment if required by that environment. Validate the iframe authentication message shape and context parameters in that DA environment before authorizing page updates. The workspace used to create this scaffold has no Git remote or deployment credentials, so publishing must be completed from the destination repository or a configured deployment pipeline.
+The source code is maintained in the GitHub repository `LeonardoMarcariniDanone/aem-eds-app-breadcrumb-manager`. The DA workspace supplied for this setup is `leonardomarcarinidanone/aem-eds-test`. Pushing the source to GitHub does not by itself publish the files into that DA workspace.
+
+To host the app in the DA workspace, publish `.da/tools.json` and `tools/breadcrumb-manager/` there so the registered relative URL `/tools/breadcrumb-manager/index.html` resolves. Confirm the tool URL is publicly accessible and enable/register the tool in the target DA environment if required. Validate the iframe authentication message shape and context parameters there before authorizing page updates. Publishing to DA requires an authenticated DA session; the browser used during setup redirected to Adobe sign-in, so the DA-hosting step remains outstanding.
