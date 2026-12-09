@@ -1,0 +1,7 @@
+{
+  "name": "breadcrumb-manager-da-tool",
+  "private": true,
+  "scripts": {
+    "test": "node --test"
+  }
+}
