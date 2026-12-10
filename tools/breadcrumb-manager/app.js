@@ -1,71 +1,29 @@
-import { buildTrail, detectLocale, groupPagesByLocale, isWithinPath, normalizePath } from '../../src/breadcrumbs.mjs';
-import { listPages, readPage, writePage } from '../../src/da-api.mjs';
+// eslint-disable-next-line import/no-unresolved
+import DA_SDK from 'https://da.live/nx/utils/sdk.js';
+import {
+  buildTrail, detectLocale, groupPagesByLocale, isWithinPath, normalizePath,
+} from './lib/breadcrumbs.js';
+import {
+  listPages, listRepositoryContent, readPage, writePage,
+} from './lib/da-api.js';
 
 const $ = (selector) => document.querySelector(selector);
 const authStatus = $('#auth-status');
 const resultsList = $('#results-list');
 const buttons = [$('#dry-run'), $('#update')];
-const state = { token: '', locales: [], context: {} };
-
-function getContextFromLocation() {
-  const query = new URLSearchParams(location.search);
-  const repoValue = query.get('repo') || '';
-  const [repoOrg, repoName] = repoValue.split('/');
-  return {
-    org: query.get('org') || repoOrg || '',
-    repo: repoName || repoValue,
-    path: normalizePath(query.get('path') || ''),
-  };
-}
-
-function allowedParentOrigin(origin) {
-  try {
-    const hostname = new URL(origin).hostname;
-    return hostname === 'da.live' || hostname.endsWith('.da.live');
-  } catch {
-    return false;
-  }
-}
-
-function authFromMessage(data) {
-  if (typeof data === 'string') return data;
-  if (!data || typeof data !== 'object') return '';
-  const candidates = [data.token, data.authToken, data.accessToken, data.detail?.token, data.auth?.token];
-  return candidates.find((candidate) => typeof candidate === 'string' && candidate) || '';
-}
-
-function contextFromMessage(data) {
-  if (!data || typeof data !== 'object') return {};
-  const context = data.context || data.detail?.context || data;
-  const repoValue = String(context.repo || '');
-  const [repoOrg, repoName] = repoValue.split('/');
-  return {
-    org: context.org || context.organization || repoOrg || '',
-    repo: repoName || repoValue,
-    path: context.path ? normalizePath(context.path) : '',
-  };
-}
+const state = {
+  token: '', locales: [], context: {}, pageTree: null, pickerPath: '/',
+};
 
 function setAuthStatus(message, kind = '') {
   authStatus.textContent = message;
   authStatus.className = `notice ${kind}`.trim();
-}
-
-function receiveMessage(event) {
-  if (event.source !== window.parent || !allowedParentOrigin(event.origin)) return;
-  const token = authFromMessage(event.data);
-  if (!token) return;
-  state.token = token;
-  state.context = { ...state.context, ...contextFromMessage(event.data) };
-  updateContextFields();
-  setAuthStatus('Authenticated with DA. The tool uses your DA session token for API requests.', 'ready');
-  updateButtonState();
+  authStatus.hidden = false;
 }
 
 function updateContextFields() {
   $('#org').value = state.context.org || '';
   $('#repo').value = state.context.repo || '';
-  $('#current-path').value = state.context.path || '';
 }
 
 function readContextFields() {
@@ -79,7 +37,92 @@ function readContextFields() {
 function updateButtonState() {
   const context = readContextFields();
   const ready = Boolean(state.token && context.org && context.repo);
-  for (const button of buttons) button.disabled = !ready || button.dataset.running === 'true';
+  buttons.forEach((button) => {
+    button.disabled = !ready || button.dataset.running === 'true';
+  });
+  $('#select-page').disabled = !ready || $('#select-page').dataset.loading === 'true';
+}
+
+function parentPath(path) {
+  const segments = normalizePath(path).split('/').filter(Boolean);
+  segments.pop();
+  return segments.length ? `/${segments.join('/')}` : '/';
+}
+
+function pathName(path) {
+  return normalizePath(path).split('/').filter(Boolean).at(-1) || '/';
+}
+
+function renderPagePicker() {
+  const list = $('#picker-list');
+  const currentPath = state.pickerPath;
+  const folders = state.pageTree.folders.filter((folder) => parentPath(folder) === currentPath);
+  const pages = state.pageTree.pages.filter((page) => parentPath(page.path) === currentPath);
+  list.replaceChildren();
+  $('#picker-location').textContent = currentPath;
+  $('#picker-status').textContent = '';
+
+  if (currentPath !== '/') {
+    const upButton = document.createElement('button');
+    upButton.className = 'picker-entry';
+    upButton.type = 'button';
+    upButton.textContent = '← Parent folder';
+    upButton.addEventListener('click', () => {
+      state.pickerPath = parentPath(currentPath);
+      renderPagePicker();
+    });
+    list.append(upButton);
+  }
+
+  folders.forEach((folder) => {
+    const button = document.createElement('button');
+    button.className = 'picker-entry';
+    button.type = 'button';
+    button.textContent = `📁 ${pathName(folder)}`;
+    button.addEventListener('click', () => {
+      state.pickerPath = folder;
+      renderPagePicker();
+    });
+    list.append(button);
+  });
+
+  pages.forEach((page) => {
+    const button = document.createElement('button');
+    button.className = 'picker-entry';
+    button.type = 'button';
+    button.textContent = `📄 ${pathName(page.path)}`;
+    button.addEventListener('click', () => {
+      $('#current-path').value = page.path;
+      $('#page-picker').close();
+      updateButtonState();
+    });
+    list.append(button);
+  });
+
+  if (!folders.length && !pages.length) {
+    $('#picker-status').textContent = 'No folders or HTML pages in this location.';
+  }
+}
+
+async function openPagePicker() {
+  state.pickerPath = '/';
+  state.pageTree = null;
+  $('#picker-list').replaceChildren();
+  $('#picker-location').textContent = '/';
+  $('#picker-status').textContent = 'Loading repository folders and pages…';
+  $('#page-picker').showModal();
+  $('#select-page').dataset.loading = 'true';
+  updateButtonState();
+
+  try {
+    state.pageTree = await listRepositoryContent({ ...readContextFields(), token: state.token });
+    renderPagePicker();
+  } catch (error) {
+    $('#picker-status').textContent = `Could not load repository pages: ${error.message}`;
+  } finally {
+    $('#select-page').dataset.loading = 'false';
+    updateButtonState();
+  }
 }
 
 function appendGroup(label, count) {
@@ -96,18 +139,21 @@ function appendResult(path, status, message, trail) {
   line.className = 'result-line';
   const statusElement = document.createElement('span');
   statusElement.className = `result-status ${status === 'error' ? 'failure' : 'success'}`;
-  statusElement.textContent = status === 'error' ? '✗' : status === 'skip' ? '–' : '✓';
+  let statusIcon = '✓';
+  if (status === 'error') statusIcon = '✗';
+  if (status === 'skip') statusIcon = '–';
+  statusElement.textContent = statusIcon;
   line.append(statusElement, document.createTextNode(`${path} — ${message}`));
   item.append(line);
 
   if (trail) {
     const rows = document.createElement('ol');
     rows.className = 'preview-rows';
-    for (const step of trail) {
+    trail.forEach((step) => {
       const row = document.createElement('li');
       row.textContent = `${step.isCurrent ? 'Text' : 'Link'}: ${step.label}${step.isCurrent ? '' : ` (${step.path})`}`;
       rows.append(row);
-    }
+    });
     if (!trail.length) {
       const row = document.createElement('li');
       row.textContent = '(empty breadcrumb)';
@@ -118,21 +164,22 @@ function appendResult(path, status, message, trail) {
   resultsList.append(item);
 }
 
-function parseMetadata(document, key) {
-  const normalizedKey = key.toLowerCase();
-  for (const meta of document.querySelectorAll('meta')) {
-    const name = (meta.getAttribute('name') || meta.getAttribute('property') || '').toLowerCase();
-    if (name === normalizedKey) return meta.getAttribute('content')?.trim() || '';
-  }
+const slugKey = (value = '') => value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
-  for (const element of document.querySelectorAll('tr, div, p')) {
+function parseMetadata(document, key) {
+  const normalizedKey = slugKey(key);
+  const meta = [...document.querySelectorAll('meta')].find((element) => (
+    slugKey(element.getAttribute('name') || element.getAttribute('property') || '') === normalizedKey
+  ));
+  if (meta) return meta.getAttribute('content')?.trim() || '';
+
+  // DA metadata block: rows of [key, value]; keys may be authored as "Breadcrumb Title".
+  const rows = document.querySelectorAll('.metadata > div, .metadata tr');
+  const row = [...rows].find((element) => {
     const cells = [...element.children];
-    if (cells.length < 2) continue;
-    if (cells[0].textContent.trim().toLowerCase() === normalizedKey) {
-      return cells[1].textContent.trim();
-    }
-  }
-  return '';
+    return cells.length >= 2 && slugKey(cells[0].textContent) === normalizedKey;
+  });
+  return row ? [...row.children][1].textContent.trim() : '';
 }
 
 function parsePage(path, html) {
@@ -153,19 +200,28 @@ function parsePage(path, html) {
 }
 
 function renderTrail(block, trail) {
+  // Plain list inside a single cell: the DA editor schema has no <nav>; the block JS adds it.
   block.replaceChildren();
-  for (const step of trail) {
-    const row = document.createElement('div');
+  const list = document.createElement('ol');
+
+  trail.forEach((step) => {
+    const item = document.createElement('li');
     if (step.isCurrent) {
-      row.textContent = step.label;
+      item.textContent = step.label;
     } else {
       const link = document.createElement('a');
       link.href = step.path;
       link.textContent = step.label;
-      row.append(link);
+      item.append(link);
     }
-    block.append(row);
-  }
+    list.append(item);
+  });
+
+  const row = document.createElement('div');
+  const cell = document.createElement('div');
+  cell.append(list);
+  row.append(cell);
+  block.append(row);
 }
 
 function serializePage(page) {
@@ -174,7 +230,7 @@ function serializePage(page) {
 
 async function loadLocales() {
   try {
-    const configUrl = new URL('../../.da/tools/breadcrumb-config.json', import.meta.url);
+    const configUrl = new URL('./breadcrumb-config.json', import.meta.url);
     const response = await fetch(configUrl);
     if (response.status === 404) return [];
     if (!response.ok) throw new Error(`Locale config request failed (${response.status})`);
@@ -205,14 +261,15 @@ function getScope() {
 function pageAncestors(path, localePrefix) {
   const segments = normalizePath(path).split('/').filter(Boolean);
   const prefixSegments = localePrefix ? normalizePath(localePrefix).split('/').filter(Boolean).length : 0;
-  const ancestors = [];
-  for (let index = prefixSegments; index < segments.length; index += 1) {
-    ancestors.push(normalizePath(`${localePrefix}/${segments.slice(0, index + 1).join('/')}`));
-  }
+  const ancestors = Array.from(
+    { length: Math.max(segments.length - prefixSegments, 0) },
+    (_, index) => normalizePath(`${localePrefix}/${segments.slice(0, prefixSegments + index + 1).join('/')}`),
+  );
   ancestors.push(normalizePath(`${localePrefix}/index`));
   return ancestors;
 }
 
+/* eslint-disable no-restricted-syntax, no-await-in-loop, no-continue */
 async function run(dryRun) {
   const context = readContextFields();
   const scope = getScope();
@@ -244,10 +301,16 @@ async function run(dryRun) {
 
     for (const [locale, localeTargets] of grouped) {
       appendGroup(locale, localeTargets.length);
-      const localeConfig = state.locales.find((item) => normalizePath(item.prefix) === locale) || {};
+      const localeConfig = state.locales.find(
+        (item) => normalizePath(item.prefix) === locale,
+      ) || {};
 
       for (const path of neededPaths) {
-        if (detectLocale(path, state.locales) !== locale || !pagePaths.has(path) || pageIndex.has(path)) continue;
+        if (
+          detectLocale(path, state.locales) !== locale
+          || !pagePaths.has(path)
+          || pageIndex.has(path)
+        ) continue;
         try {
           const html = await readPage({ ...context, path, token: state.token });
           pageIndex.set(path, parsePage(path, html));
@@ -298,24 +361,48 @@ async function run(dryRun) {
     updateButtonState();
   }
 }
+/* eslint-enable no-restricted-syntax, no-await-in-loop, no-continue */
 
-for (const input of [$('#org'), $('#repo'), $('#current-path')]) {
-  input.addEventListener('input', updateButtonState);
-}
+$('#current-path').addEventListener('input', updateButtonState);
+$('#select-page').addEventListener('click', openPagePicker);
+$('#close-page-picker').addEventListener('click', () => $('#page-picker').close());
 
-for (const radio of document.querySelectorAll('input[name="scope"]')) {
+document.querySelectorAll('input[name="scope"]').forEach((radio) => {
   radio.addEventListener('change', () => {
     $('#folder-path').disabled = radio.value !== 'folder' || !radio.checked;
   });
-}
+});
 
 $('#folder-path').addEventListener('input', updateButtonState);
+['#org', '#repo'].forEach((selector) => $(selector).addEventListener('input', () => {
+  const { org, repo } = readContextFields();
+  localStorage.setItem('breadcrumb-manager-target', JSON.stringify({ org, repo }));
+  state.pageTree = null;
+  updateButtonState();
+}));
 $('#dry-run').addEventListener('click', () => run(true));
 $('#update').addEventListener('click', () => run(false));
 $('#clear').addEventListener('click', () => resultsList.replaceChildren());
-window.addEventListener('message', receiveMessage);
+$('#open-documentation').addEventListener('click', () => $('#author-documentation').showModal());
+$('#close-documentation').addEventListener('click', () => $('#author-documentation').close());
 
-state.context = getContextFromLocation();
-updateContextFields();
-updateButtonState();
+try {
+  const { context, token } = await DA_SDK;
+  if (!context || !token) throw new Error('The DA SDK did not provide an authenticated context.');
+  const repoValue = String(context.repo || '');
+  const [repoOrg, repoName] = repoValue.split('/');
+  // This app lives in its own code repo, so the SDK repo is not the content site.
+  // Prefer the content site the author chose last time.
+  const saved = JSON.parse(localStorage.getItem('breadcrumb-manager-target') || '{}');
+  state.context = {
+    org: saved.org || context.org || context.organization || repoOrg || '',
+    repo: saved.repo || repoName || repoValue,
+  };
+  state.token = token;
+  updateContextFields();
+  authStatus.hidden = true;
+  updateButtonState();
+} catch (error) {
+  setAuthStatus(`Could not initialize the DA SDK: ${error.message}`, 'error');
+}
 state.locales = await loadLocales();

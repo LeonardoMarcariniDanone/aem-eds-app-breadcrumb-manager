@@ -8,7 +8,7 @@ import {
   isWithinPath,
   normalizePath,
   resolvePageLabel,
-} from '../src/breadcrumbs.mjs';
+} from '../tools/breadcrumb-manager/lib/breadcrumbs.js';
 
 test('normalizes URL-like page paths', () => {
   assert.equal(normalizePath('en-ca//all-products/index.html/'), '/en-ca/all-products/index');
