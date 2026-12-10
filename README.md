@@ -47,5 +47,5 @@ prefixes are detected from the first path segment.
 ## Development
 
 `npm test` runs the logic tests. Local UI: `npx -y @adobe/aem-cli up --no-open`, then open
-`https://da.live/app/<org>/<this-repo>/tools/breadcrumb-manager/breadcrumb-manager?ref=local`.
+`https://da.live/app/LeonardoMarcariniDanone/aem-eds-test/tools/breadcrumb-manager/breadcrumb-manager?ref=local`.
 (Add `?ref=local` to the Apps path.)
