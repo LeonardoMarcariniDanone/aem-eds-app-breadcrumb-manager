@@ -1,44 +1,51 @@
-# Breadcrumb Manager DA Tool
+# Breadcrumb Manager – DA app (AEM micro-frontend)
 
-This repository contains a standalone DA sidebar app for generating breadcrumb block rows on saved pages. It reads pages with a `breadcrumb` block and replaces only the rows inside that block. The app does not edit pages until **Update Pages** is selected; use **Dry Run** first.
+An [AEM Edge Delivery micro-frontend](https://www.aem.live/docs/ew/developing/micro-frontends/4-build-your-audit-app)
+for Document Authoring (DA). It rebuilds the rows of `breadcrumb` blocks on saved pages.
+This repo is **code only**: AEM Code Sync serves `tools/breadcrumb-manager/breadcrumb-manager.html`
+and DA opens it in an iframe, giving it an auth token through the DA SDK.
 
-## Files and registration
+## Setup
 
-- `.da/tools.json` registers the app with DA.
-- `index.html` is the GitHub Pages entry point.
-- `tools/breadcrumb-manager/` contains the browser app.
-- `src/` contains API and breadcrumb logic.
-- `.da/tools/breadcrumb-config.json` is optional and may declare explicit locale prefixes and home labels:
+1. Push this repo to GitHub (`LeonardoMarcariniDanone/breadcrumb-eds-app`, or your chosen name).
+2. Install the [AEM Code Sync](https://github.com/apps/aem-code-sync) GitHub app on the repo.
+3. Register the repo as a site at <https://tools.aem.live> (Config Service) so
+   `https://main--<repo>--<org>.aem.live/tools/breadcrumb-manager/breadcrumb-manager.html` resolves.
+   A code-only site is enough; no content mapping is needed.
+4. In the **content** site's DA config sheet (`https://da.live/config#/<org>/<content-repo>`), **Apps** tab, add:
+
+   | title | description | path |
+   |---|---|---|
+   | Breadcrumb Manager | Generate breadcrumbs for saved pages | `/app/<org>/<this-repo>/tools/breadcrumb-manager/breadcrumb-manager` |
+
+   Append `?ref=<branch>` to test a branch (e.g. `?ref=da-app-code-bus`) before merging to `main`.
+5. Open it from DA's Apps list.
+
+## Using it
+
+The DA SDK reports *this* repo as context, so set **Organization** and **Repository** in the
+app to the **content site** you want to update (e.g. `aem-eds-test`). The values are remembered
+in the browser's localStorage (never the token). Then **Dry Run** first, **Update Pages** after.
+Scopes: a single page (path required), a folder, or all pages. **Browse** picks a page from the repo tree.
+Your DA user needs write access to the target repo.
+
+## Locales
+
+Optional [tools/breadcrumb-manager/breadcrumb-config.json](tools/breadcrumb-manager/breadcrumb-config.json):
 
 ```json
-{
-  "locales": [
-    { "prefix": "/en-ca", "homeLabel": "Home" },
-    { "prefix": "/fr-ca", "homeLabel": "Accueil" }
-  ]
-}
+{ "locales": [ { "prefix": "/en-ca", "homeLabel": "Home" }, { "prefix": "/fr-ca", "homeLabel": "Accueil" } ] }
 ```
 
-Locale-root page metadata `breadcrumb-home-label` overrides the configured label. If no config is supplied, locale prefixes are detected from the first path segment.
+Locale-root page metadata `breadcrumb-home-label` overrides the label. Without config, locale
+prefixes are detected from the first path segment.
 
-## DA integration and behavior
+## APIs used
 
-The app expects DA to send an authentication token to the iframe with `postMessage`. It accepts a token only from its parent window on a `da.live` origin, keeps it in memory, and sends it as a Bearer token to the DA APIs. The organization, repository, and current path may be supplied as URL parameters (`org`, `repo`, `path`) or in the DA auth message; the sidebar fields can be completed when that context is not provided. No credential prompt or token persistence is used.
+`admin.da.live/list`, and `content.da.live` GET/POST for reading and saving HTML.
 
-For all-pages and folder runs, the app recursively lists the repository, groups target pages by locale, then reads the target pages and existing ancestors needed to resolve labels. A per-page read or update failure is shown in Results and does not stop other pages. Listing failures stop the run because the target set would be incomplete.
+## Development
 
-The app uses:
-
-- `GET https://admin.da.live/list/{org}/{repo}/{path}` to enumerate pages.
-- `GET https://content.da.live/{org}/{repo}/{path}` to read saved HTML.
-- `POST https://content.da.live/{org}/{repo}/{path}` with `text/html` to update saved HTML.
-
-## Local checks
-
-Run the logic tests with `npm test`. For local UI work, serve the repository root over HTTP; opening the HTML directly via `file://` will not load its ES modules.
-
-## Deployment
-
-The source is maintained in `LeonardoMarcariniDanone/aem-eds-app-breadcrumb-manager` and can be hosted on GitHub Pages at `https://leonardomarcarinidanone.github.io/aem-eds-app-breadcrumb-manager/`. The root `index.html` loads the app, `.nojekyll` keeps repository files such as `.da/tools.json` and optional locale config available, and GitHub Pages does not add restrictive `X-Frame-Options` or `Content-Security-Policy` headers by default.
-
-The `.da/tools.json` registration uses the absolute GitHub Pages URL so DA projects can register this reusable hosted app without copying the app source into each project. A DA workspace still needs its own registration/configuration to make the app visible in that workspace.
+`npm test` runs the logic tests. Local UI: `npx -y @adobe/aem-cli up --no-open`, then open
+`https://da.live/app/<org>/<this-repo>/tools/breadcrumb-manager/breadcrumb-manager?ref=local`.
+(Add `?ref=local` to the Apps path.)

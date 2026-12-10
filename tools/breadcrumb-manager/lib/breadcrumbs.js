@@ -38,11 +38,11 @@ export function detectLocale(path, locales = []) {
 
 export function groupPagesByLocale(pages, locales = []) {
   const groups = new Map();
-  for (const page of pages) {
+  pages.forEach((page) => {
     const locale = detectLocale(page.path, locales);
     if (!groups.has(locale)) groups.set(locale, []);
     groups.get(locale).push(page);
-  }
+  });
   return groups;
 }
 
@@ -64,25 +64,24 @@ export function buildTrail(page, pageIndex, variant = 'default', localePrefix = 
   if (homePage) {
     trail.push({
       path: homePagePath,
-      label: homePage.homeLabel || localeConfig.homeLabel || 'Home',
+      label: homePage.homeLabel || homePage.breadcrumbTitle || localeConfig.homeLabel || 'Home',
       isCurrent: false,
     });
   }
 
   const pageSegments = segments.slice(localeSegments);
-  for (let index = 0; index < pageSegments.length; index += 1) {
+  pageSegments.forEach((_, index) => {
     const segmentPath = normalizePath(`${localePrefix}/${pageSegments.slice(0, index + 1).join('/')}`);
-    if (segmentPath === homePagePath) continue;
-    if (segmentPath === pagePath && variant === 'no-current') continue;
+    if (segmentPath === homePagePath || (segmentPath === pagePath && variant === 'no-current')) return;
 
     const ancestor = pageIndex.get(segmentPath);
-    if (!ancestor) continue;
+    if (!ancestor) return;
     trail.push({
       path: segmentPath,
       label: resolvePageLabel(ancestor),
       isCurrent: segmentPath === pagePath,
     });
-  }
+  });
 
   return trail;
 }

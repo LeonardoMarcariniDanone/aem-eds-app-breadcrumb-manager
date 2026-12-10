@@ -1,6 +1,7 @@
 {
-  "name": "breadcrumb-manager-da-tool",
+  "name": "breadcrumb-manager-da-app",
   "private": true,
+  "type": "module",
   "scripts": {
     "test": "node --test"
   }
